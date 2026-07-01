@@ -1,0 +1,25 @@
+# docker-compose.override.yml
+# This file is automatically used by docker compose for local development.
+# It overrides settings in docker-compose.yml for dev convenience.
+
+version: '3.9'
+
+services:
+  api:
+    build:
+      target: builder
+    volumes:
+      - ./src:/app/src
+      - ./prisma:/app/prisma
+      - /app/node_modules
+    command: npm run start:dev
+    environment:
+      NODE_ENV: development
+
+  postgres:
+    ports:
+      - '5432:5432'
+
+  redis:
+    ports:
+      - '6379:6379'

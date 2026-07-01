@@ -1,0 +1,366 @@
+{
+  "info": {
+    "name": "GovGrants API",
+    "description": "Government Grants Monitoring System — Complete API Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"test@example.com\",\n  \"password\": \"Test@1234\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"phone\": \"+256700000099\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const r = pm.response.json();",
+                "if (r.data?.accessToken) {",
+                "  pm.collectionVariables.set('accessToken', r.data.accessToken);",
+                "  pm.collectionVariables.set('refreshToken', r.data.refreshToken);",
+                "}"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"superadmin@govgrants.ug\",\n  \"password\": \"Admin@1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/refresh",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Categories",
+      "item": [
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/categories",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Fishermen Groups\",\n  \"code\": \"FISHERMEN_GROUPS\",\n  \"description\": \"Fishing community groups\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/categories",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Category Tree",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/categories/tree",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Groups",
+      "item": [
+        {
+          "name": "Create Group",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/groups",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nakasero Women Farmers\",\n  \"categoryId\": \"<category-id>\",\n  \"description\": \"Women farmers in Nakasero area\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Groups",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/groups?page=1&limit=20",
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" },
+                { "key": "status", "value": "ACTIVE", "disabled": true },
+                { "key": "categoryId", "value": "", "disabled": true }
+              ]
+            },
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Verify Group",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/groups/<group-id>/verify",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Add Member",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/groups/<group-id>/members",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"<user-id>\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Grants",
+      "item": [
+        {
+          "name": "Create Grant",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/grants",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Youth Enterprise Fund 2025\",\n  \"description\": \"Supporting youth entrepreneurship\",\n  \"totalBudget\": 200000000,\n  \"minimumAmount\": 500000,\n  \"maximumAmount\": 20000000,\n  \"openDate\": \"2025-01-01\",\n  \"closeDate\": \"2025-06-30\",\n  \"categoryIds\": [\"<category-id>\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "List Grants",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/grants?status=OPEN",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Publish Grant",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/grants/<grant-id>/publish",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Applications",
+      "item": [
+        {
+          "name": "Submit Application",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/applications",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"grantId\": \"<grant-id>\",\n  \"groupId\": \"<group-id>\",\n  \"proposalTitle\": \"Greenhouse Farming Project\",\n  \"proposalSummary\": \"Build 5 greenhouses for year-round production\",\n  \"requestedAmount\": 15000000,\n  \"budgetBreakdown\": {\n    \"construction\": 10000000,\n    \"seeds\": 2000000,\n    \"equipment\": 3000000\n  },\n  \"targetBeneficiaries\": 150\n}"
+            }
+          }
+        },
+        {
+          "name": "Approve Application",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/applications/<application-id>/approve",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Withdrawals",
+      "item": [
+        {
+          "name": "Create Withdrawal Request",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/withdrawals",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"walletId\": \"<wallet-id>\",\n  \"amount\": 3000000,\n  \"purpose\": \"Purchase irrigation pipes\",\n  \"budgetBreakdown\": {\n    \"pipes\": 2000000,\n    \"fittings\": 1000000\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Approve Withdrawal (member token)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/withdrawals/approve",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"<your-unique-approval-token>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Pending Approvals",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/withdrawals/my-approvals",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Finance",
+      "item": [
+        {
+          "name": "Disburse Funds",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/finance/disburse",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"walletId\": \"<wallet-id>\",\n  \"amount\": 15000000,\n  \"description\": \"Initial grant disbursement - Phase 1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Financial Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/finance/summary",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "System Dashboard",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/analytics/dashboard",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Group Rankings",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/analytics/group-rankings",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Fraud Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/analytics/fraud-report",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        },
+        {
+          "name": "Economic Impact",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/analytics/economic-impact",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "http://localhost:3000/health" }
+        }
+      ]
+    }
+  ]
+}

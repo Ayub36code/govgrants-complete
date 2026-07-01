@@ -1,0 +1,13 @@
+{
+  "name": "GovGrants — Government Grants System",
+  "short_name": "GovGrants",
+  "description": "Government Grants Monitoring, Transparency & Community Development",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3d3ecf",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

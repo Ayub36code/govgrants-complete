@@ -1,0 +1,890 @@
+// prisma/schema.prisma
+// Government Grants Monitoring System - Complete Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  BLACKLISTED
+  PENDING_VERIFICATION
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  GOVERNMENT_ADMIN
+  MINISTRY_OFFICER
+  DISTRICT_OFFICER
+  AUDITOR
+  FINANCIAL_OFFICER
+  GROUP_LEADER
+  GROUP_MEMBER
+}
+
+enum GroupStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DISSOLVED
+  BLACKLISTED
+}
+
+enum GrantStatus {
+  DRAFT
+  PUBLISHED
+  OPEN
+  CLOSED
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  WAITLISTED
+  WITHDRAWN
+}
+
+enum ProjectStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+  OVERDUE
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+  CANCELLED
+}
+
+enum WithdrawalStatus {
+  PENDING_APPROVAL
+  PARTIALLY_APPROVED
+  FULLY_APPROVED
+  REJECTED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+  BLOCKED
+}
+
+enum TransactionType {
+  GRANT_DISBURSEMENT
+  WITHDRAWAL
+  REFUND
+  PENALTY
+  ADJUSTMENT
+  INTEREST
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+  ON_HOLD
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  IN_APP
+  WEBSOCKET
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  APPROVE
+  REJECT
+  SUBMIT
+  DISBURSE
+  WITHDRAW
+  BLOCK
+  UNBLOCK
+  VERIFY
+  FLAG
+}
+
+enum FraudRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DocumentType {
+  REGISTRATION
+  PROPOSAL
+  BUDGET
+  RECEIPT
+  EVIDENCE
+  REPORT
+  IDENTITY
+  MILESTONE_PROOF
+  OTHER
+}
+
+// ============================================================
+// USERS & ROLES
+// ============================================================
+
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  description String?
+  permissions Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model User {
+  id                String     @id @default(uuid())
+  email             String     @unique
+  phone             String?    @unique
+  passwordHash      String
+  firstName         String
+  lastName          String
+  nationalId        String?    @unique
+  profilePhotoUrl   String?
+  status            UserStatus @default(PENDING_VERIFICATION)
+  emailVerified     Boolean    @default(false)
+  phoneVerified     Boolean    @default(false)
+  lastLoginAt       DateTime?
+  lastLoginIp       String?
+  lastLoginDevice   String?
+  failedLoginCount  Int        @default(0)
+  lockedUntil       DateTime?
+  fraudRiskScore    Float      @default(0)
+  fraudRiskLevel    FraudRiskLevel @default(LOW)
+  isBlacklisted     Boolean    @default(false)
+  blacklistReason   String?
+  districtId        String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  deletedAt         DateTime?
+
+  roles             UserRole[]
+  district          District?  @relation(fields: [districtId], references: [id])
+  groupMembership   GroupMember?
+  groupLeadership   Group[]    @relation("GroupLeader")
+  createdGrants     Grant[]    @relation("GrantCreator")
+  applications      Application[]
+  withdrawalRequests WithdrawalRequest[] @relation("WithdrawalInitiator")
+  approvals         Approval[]
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+  loginHistory      LoginHistory[]
+  documents         Document[]
+  refreshTokens     RefreshToken[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([nationalId])
+  @@index([status])
+  @@map("users")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  grantedBy String?
+  grantedAt DateTime @default(now())
+  expiresAt DateTime?
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  ipAddress String?
+  userAgent String?
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model LoginHistory {
+  id         String   @id @default(uuid())
+  userId     String
+  ipAddress  String?
+  userAgent  String?
+  location   String?
+  latitude   Float?
+  longitude  Float?
+  success    Boolean
+  failReason String?
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("login_history")
+}
+
+// ============================================================
+// GEOGRAPHIC STRUCTURE
+// ============================================================
+
+model Region {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  code      String     @unique
+  createdAt DateTime   @default(now())
+
+  districts District[]
+
+  @@map("regions")
+}
+
+model District {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique
+  regionId  String
+  createdAt DateTime @default(now())
+
+  region    Region   @relation(fields: [regionId], references: [id])
+  users     User[]
+  groups    Group[]
+  grants    Grant[]
+
+  @@map("districts")
+}
+
+// ============================================================
+// DYNAMIC CATEGORY SYSTEM
+// ============================================================
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  code        String    @unique
+  description String?
+  parentId    String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  metadata    Json?
+  createdBy   String
+  updatedBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  groups      Group[]
+  grants      GrantCategory[]
+
+  @@index([parentId])
+  @@index([isActive])
+  @@map("categories")
+}
+
+// ============================================================
+// GROUP MANAGEMENT
+// ============================================================
+
+model Group {
+  id              String      @id @default(uuid())
+  name            String
+  registrationNo  String?     @unique
+  categoryId      String
+  districtId      String?
+  leaderId        String?
+  description     String?
+  status          GroupStatus @default(PENDING)
+  verifiedAt      DateTime?
+  verifiedBy      String?
+  accountabilityScore Float   @default(0)
+  transparencyScore   Float   @default(0)
+  participationScore  Float   @default(0)
+  completionRate      Float   @default(0)
+  grantEfficiencyScore Float  @default(0)
+  fraudRiskScore      Float   @default(0)
+  fraudRiskLevel      FraudRiskLevel @default(LOW)
+  isBlacklisted   Boolean     @default(false)
+  blacklistReason String?
+  metadata        Json?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  category        Category    @relation(fields: [categoryId], references: [id])
+  district        District?   @relation(fields: [districtId], references: [id])
+  leader          User?       @relation("GroupLeader", fields: [leaderId], references: [id])
+  members         GroupMember[]
+  memberHistory   GroupMemberHistory[]
+  applications    Application[]
+  wallets         Wallet[]
+  documents       Document[]
+  fraudFlags      FraudFlag[]
+
+  @@unique([name, categoryId])
+  @@index([categoryId])
+  @@index([districtId])
+  @@index([status])
+  @@map("groups")
+}
+
+model GroupMember {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  groupId    String
+  joinedAt   DateTime @default(now())
+  removedAt  DateTime?
+  removedBy  String?
+  removeReason String?
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@map("group_members")
+}
+
+model GroupMemberHistory {
+  id         String   @id @default(uuid())
+  userId     String
+  groupId    String
+  action     String   // JOINED, LEFT, REMOVED, ROLE_CHANGED
+  performedBy String?
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  group      Group    @relation(fields: [groupId], references: [id])
+
+  @@index([userId])
+  @@index([groupId])
+  @@map("group_member_history")
+}
+
+// ============================================================
+// GRANT MANAGEMENT
+// ============================================================
+
+model Grant {
+  id               String      @id @default(uuid())
+  title            String
+  description      String
+  totalBudget      Decimal     @db.Decimal(15, 2)
+  allocatedBudget  Decimal     @default(0) @db.Decimal(15, 2)
+  disbursedAmount  Decimal     @default(0) @db.Decimal(15, 2)
+  minimumAmount    Decimal?    @db.Decimal(15, 2)
+  maximumAmount    Decimal?    @db.Decimal(15, 2)
+  status           GrantStatus @default(DRAFT)
+  openDate         DateTime?
+  closeDate        DateTime?
+  districtId       String?
+  createdBy        String
+  eligibilityRules Json?
+  milestoneRules   Json?
+  metadata         Json?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+
+  district         District?   @relation(fields: [districtId], references: [id])
+  creator          User        @relation("GrantCreator", fields: [createdBy], references: [id])
+  categories       GrantCategory[]
+  applications     Application[]
+
+  @@index([status])
+  @@index([districtId])
+  @@map("grants")
+}
+
+model GrantCategory {
+  id         String   @id @default(uuid())
+  grantId    String
+  categoryId String
+
+  grant      Grant    @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  @@unique([grantId, categoryId])
+  @@map("grant_categories")
+}
+
+// ============================================================
+// APPLICATIONS
+// ============================================================
+
+model Application {
+  id                String            @id @default(uuid())
+  referenceNo       String            @unique @default(uuid())
+  grantId           String
+  groupId           String
+  submittedBy       String
+  status            ApplicationStatus @default(DRAFT)
+  proposalTitle     String
+  proposalSummary   String
+  requestedAmount   Decimal           @db.Decimal(15, 2)
+  budgetBreakdown   Json
+  expectedOutcomes  String?
+  targetBeneficiaries Int?
+  fraudRiskScore    Float             @default(0)
+  reviewScore       Float?
+  reviewNotes       String?
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  approvedBy        String?
+  approvedAt        DateTime?
+  rejectedBy        String?
+  rejectedAt        DateTime?
+  rejectionReason   String?
+  submittedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  grant             Grant             @relation(fields: [grantId], references: [id])
+  group             Group             @relation(fields: [groupId], references: [id])
+  submitter         User              @relation(fields: [submittedBy], references: [id])
+  project           Project?
+  documents         Document[]
+  approvalHistory   ApplicationApprovalHistory[]
+
+  @@index([grantId])
+  @@index([groupId])
+  @@index([status])
+  @@map("applications")
+}
+
+model ApplicationApprovalHistory {
+  id            String    @id @default(uuid())
+  applicationId String
+  action        String
+  performedBy   String
+  notes         String?
+  metadata      Json?
+  createdAt     DateTime  @default(now())
+
+  application   Application @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId])
+  @@map("application_approval_history")
+}
+
+// ============================================================
+// PROJECTS & MILESTONES
+// ============================================================
+
+model Project {
+  id              String        @id @default(uuid())
+  applicationId   String        @unique
+  title           String
+  description     String?
+  status          ProjectStatus @default(NOT_STARTED)
+  totalBudget     Decimal       @db.Decimal(15, 2)
+  spentAmount     Decimal       @default(0) @db.Decimal(15, 2)
+  completionPct   Float         @default(0)
+  startDate       DateTime?
+  expectedEndDate DateTime?
+  actualEndDate   DateTime?
+  lastActivityAt  DateTime?
+  latitude        Float?
+  longitude       Float?
+  address         String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  application     Application   @relation(fields: [applicationId], references: [id])
+  milestones      Milestone[]
+  evidence        Evidence[]
+  wallets         Wallet[]
+
+  @@index([status])
+  @@map("projects")
+}
+
+model Milestone {
+  id              String          @id @default(uuid())
+  projectId       String
+  title           String
+  description     String?
+  sequenceNo      Int
+  status          MilestoneStatus @default(PENDING)
+  budgetAllocation Decimal        @db.Decimal(15, 2)
+  spentAmount     Decimal         @default(0) @db.Decimal(15, 2)
+  completionPct   Float           @default(0)
+  dueDate         DateTime?
+  completedAt     DateTime?
+  fundingReleased Boolean         @default(false)
+  fundingReleasedAt DateTime?
+  fundingReleasedBy String?
+  conditions      Json?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  project         Project         @relation(fields: [projectId], references: [id])
+  evidence        Evidence[]
+  withdrawals     WithdrawalRequest[]
+
+  @@index([projectId])
+  @@map("milestones")
+}
+
+model Evidence {
+  id          String       @id @default(uuid())
+  projectId   String
+  milestoneId String?
+  uploadedBy  String
+  title       String
+  description String?
+  fileUrl     String
+  fileType    String
+  fileSize    Int
+  mimeType    String
+  documentType DocumentType @default(EVIDENCE)
+  latitude    Float?
+  longitude   Float?
+  address     String?
+  capturedAt  DateTime?
+  verifiedAt  DateTime?
+  verifiedBy  String?
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+
+  project     Project      @relation(fields: [projectId], references: [id])
+  milestone   Milestone?   @relation(fields: [milestoneId], references: [id])
+
+  @@index([projectId])
+  @@map("evidence")
+}
+
+// ============================================================
+// FINANCIAL SYSTEM
+// ============================================================
+
+model Wallet {
+  id         String   @id @default(uuid())
+  groupId    String
+  projectId  String?
+  currency   String   @default("UGX")
+  balance    Decimal  @default(0) @db.Decimal(15, 2)
+  frozenBalance Decimal @default(0) @db.Decimal(15, 2)
+  totalReceived Decimal @default(0) @db.Decimal(15, 2)
+  totalWithdrawn Decimal @default(0) @db.Decimal(15, 2)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  group      Group    @relation(fields: [groupId], references: [id])
+  project    Project? @relation(fields: [projectId], references: [id])
+  transactions Transaction[]
+  withdrawals WithdrawalRequest[]
+
+  @@index([groupId])
+  @@map("wallets")
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  walletId        String
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+  amount          Decimal           @db.Decimal(15, 2)
+  balanceBefore   Decimal           @db.Decimal(15, 2)
+  balanceAfter    Decimal           @db.Decimal(15, 2)
+  currency        String            @default("UGX")
+  prnId           String?
+  reference       String?           @unique
+  description     String?
+  metadata        Json?
+  processedBy     String?
+  processedAt     DateTime?
+  reversedAt      DateTime?
+  reversalReason  String?
+  createdAt       DateTime          @default(now())
+
+  wallet          Wallet            @relation(fields: [walletId], references: [id])
+  prn             PRNRecord?        @relation(fields: [prnId], references: [id])
+
+  @@index([walletId])
+  @@index([type])
+  @@index([status])
+  @@map("transactions")
+}
+
+model PRNRecord {
+  id          String   @id @default(uuid())
+  prn         String   @unique
+  walletId    String?
+  amount      Decimal  @db.Decimal(15, 2)
+  purpose     String?
+  expiresAt   DateTime
+  usedAt      DateTime?
+  isUsed      Boolean  @default(false)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  transactions Transaction[]
+
+  @@index([prn])
+  @@map("prn_records")
+}
+
+// ============================================================
+// SECURE WITHDRAWAL SYSTEM
+// ============================================================
+
+model WithdrawalRequest {
+  id               String           @id @default(uuid())
+  referenceNo      String           @unique @default(uuid())
+  walletId         String
+  milestoneId      String?
+  initiatedBy      String
+  amount           Decimal          @db.Decimal(15, 2)
+  purpose          String
+  budgetBreakdown  Json
+  status           WithdrawalStatus @default(PENDING_APPROVAL)
+  totalMembers     Int
+  approvedCount    Int              @default(0)
+  rejectedCount    Int              @default(0)
+  pendingCount     Int
+  allApproved      Boolean          @default(false)
+  approvalDeadline DateTime
+  processedAt      DateTime?
+  processedBy      String?
+  rejectedAt       DateTime?
+  rejectedBy       String?
+  rejectionReason  String?
+  blockReason      String?
+  fraudRiskScore   Float            @default(0)
+  metadata         Json?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  wallet           Wallet           @relation(fields: [walletId], references: [id])
+  milestone        Milestone?       @relation(fields: [milestoneId], references: [id])
+  initiator        User             @relation("WithdrawalInitiator", fields: [initiatedBy], references: [id])
+  approvals        Approval[]
+  documents        Document[]
+
+  @@index([walletId])
+  @@index([status])
+  @@map("withdrawal_requests")
+}
+
+model Approval {
+  id               String         @id @default(uuid())
+  withdrawalId     String
+  memberId         String
+  tokenHash        String         @unique
+  tokenExpiresAt   DateTime
+  status           ApprovalStatus @default(PENDING)
+  approvedAt       DateTime?
+  rejectedAt       DateTime?
+  rejectionReason  String?
+  ipAddress        String?
+  userAgent        String?
+  usedAt           DateTime?
+  isUsed           Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+
+  withdrawal       WithdrawalRequest @relation(fields: [withdrawalId], references: [id])
+  member           User           @relation(fields: [memberId], references: [id])
+
+  @@index([withdrawalId])
+  @@index([memberId])
+  @@index([tokenHash])
+  @@map("approvals")
+}
+
+// ============================================================
+// DOCUMENTS
+// ============================================================
+
+model Document {
+  id            String       @id @default(uuid())
+  uploadedBy    String
+  groupId       String?
+  applicationId String?
+  withdrawalId  String?
+  title         String
+  description   String?
+  fileUrl       String
+  fileType      String
+  fileSize      Int
+  mimeType      String
+  documentType  DocumentType
+  isVerified    Boolean      @default(false)
+  verifiedAt    DateTime?
+  verifiedBy    String?
+  metadata      Json?
+  createdAt     DateTime     @default(now())
+
+  uploader      User         @relation(fields: [uploadedBy], references: [id])
+  group         Group?       @relation(fields: [groupId], references: [id])
+  application   Application? @relation(fields: [applicationId], references: [id])
+  withdrawal    WithdrawalRequest? @relation(fields: [withdrawalId], references: [id])
+
+  @@index([groupId])
+  @@index([applicationId])
+  @@map("documents")
+}
+
+// ============================================================
+// FRAUD DETECTION
+// ============================================================
+
+model FraudFlag {
+  id          String         @id @default(uuid())
+  groupId     String?
+  userId      String?
+  riskLevel   FraudRiskLevel
+  flagType    String
+  description String
+  evidence    Json?
+  resolvedAt  DateTime?
+  resolvedBy  String?
+  resolution  String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+
+  group       Group?         @relation(fields: [groupId], references: [id])
+
+  @@index([groupId])
+  @@index([userId])
+  @@index([isActive])
+  @@map("fraud_flags")
+}
+
+model Blacklist {
+  id          String   @id @default(uuid())
+  entityType  String   // USER, GROUP, IP, DEVICE
+  entityId    String
+  reason      String
+  addedBy     String
+  removedAt   DateTime?
+  removedBy   String?
+  isActive    Boolean  @default(true)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([entityType, entityId])
+  @@index([entityType, isActive])
+  @@map("blacklist")
+}
+
+model DeviceFingerprint {
+  id          String   @id @default(uuid())
+  userId      String
+  fingerprint String
+  ipAddress   String?
+  userAgent   String?
+  isSuspicious Boolean @default(false)
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, fingerprint])
+  @@index([fingerprint])
+  @@map("device_fingerprints")
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id          String              @id @default(uuid())
+  userId      String
+  title       String
+  body        String
+  type        String
+  channel     NotificationChannel
+  status      NotificationStatus  @default(PENDING)
+  data        Json?
+  readAt      DateTime?
+  sentAt      DateTime?
+  failReason  String?
+  createdAt   DateTime            @default(now())
+
+  user        User                @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("notifications")
+}
+
+// ============================================================
+// AUDIT LOGS (IMMUTABLE)
+// ============================================================
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  userId      String?
+  action      AuditAction
+  entityType  String
+  entityId    String?
+  oldValues   Json?
+  newValues   Json?
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  user        User?       @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
